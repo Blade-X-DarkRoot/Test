@@ -288,6 +288,7 @@ jobs:
           "$RUNNER_TEMP/gradle-8.2.1/bin/gradle" \
             --no-daemon \
             --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             assembleDebug
 
       - name: Verify APK
