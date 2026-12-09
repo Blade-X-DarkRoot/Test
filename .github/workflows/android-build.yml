@@ -93,12 +93,15 @@ jobs:
           sed -n '1,30p' "$CONTENTS"
 
           echo "=== Bundle verification successful ==="
+          split -b 350m -d -a 3 "$OUTPUT" "$GITHUB_WORKSPACE/ai_node_bundle.part"
+          ls -lh "$GITHUB_WORKSPACE"/ai_node_bundle.part*
+          test "$(find "$GITHUB_WORKSPACE" -maxdepth 1 -name 'ai_node_bundle.part*' | wc -l)" -ge 2
 
-      - name: Upload AI Runtime Bundle
+      - name: Upload AI Runtime Bundle Parts
         uses: actions/upload-artifact@v4
         with:
           name: ai-node-bundle
-          path: ai_node_bundle.tar.gz
+          path: ai_node_bundle.part*
           if-no-files-found: error
           retention-days: 7
 
@@ -121,12 +124,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BUNDLE="app/src/main/assets/ai_node_bundle.tar.gz"
-          test -s "$BUNDLE"
-          ls -lh "$BUNDLE"
-          tar -tzf "$BUNDLE" > /tmp/ai_bundle_contents.txt
+          PARTS=(app/src/main/assets/ai_node_bundle.part*)
+          test -e "${PARTS[0]}"
+          test "${#PARTS[@]}" -ge 2
+          ls -lh "${PARTS[@]}"
+          cat "${PARTS[@]}" > /tmp/ai_node_bundle.tar.gz
+          tar -tzf /tmp/ai_node_bundle.tar.gz > /tmp/ai_bundle_contents.txt
           sed -n '1,30p' /tmp/ai_bundle_contents.txt
-          echo "=== AI Bundle verification successful ==="
+          echo "=== AI Bundle parts verified ==="
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -270,7 +275,7 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           ls -lh "$APK"
-          unzip -l "$APK" | grep "ai_node_bundle.tar.gz"
+          unzip -l "$APK" | grep "ai_node_bundle.part"
           unzip -l "$APK" | grep "libproot.so"
           echo "=== APK verification successful ==="
 
