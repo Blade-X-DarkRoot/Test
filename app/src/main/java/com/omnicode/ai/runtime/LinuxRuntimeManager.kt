@@ -88,7 +88,8 @@ class LinuxRuntimeManager(private val context: Context) {
             _isUbuntuReady.value = File(rootfsDir, ".stack_verified_v6").exists() &&
                 File(rootfsDir, "usr/lib/node_modules/omniroute/package.json").exists() &&
                 File(rootfsDir, "usr/lib/node_modules/opencode-ai/package.json").exists()
-            appendLog("[Native PRoot] Path: ${prootBinary.absolutePath} (Exists: ${prootBinary.exists()}, Exec: ${prootBinary.canExecute()})")
+            appendLog("[Native PRoot] Path: ${prootBinary.absolutePath} (Exists: ${prootBinary.exists()}, Read: ${prootBinary.canRead()}, Exec: ${prootBinary.canExecute()}, Size: ${prootBinary.length()})")
+            appendLog("[Android Linker] /system/bin/linker64 exists=${File("/system/bin/linker64").exists()} executable=${File("/system/bin/linker64").canExecute()}")
             appendLog("[Native Loader] Path: ${prootLoader.absolutePath} (Exists: ${prootLoader.exists()}, Exec: ${prootLoader.canExecute()})")
             appendLog("[Native talloc.so] Path: ${libTalloc.absolutePath} (Exists: ${libTalloc.exists()})")
             appendLog("[Android SDK] API ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
@@ -152,8 +153,11 @@ class LinuxRuntimeManager(private val context: Context) {
                     context.assets.open("proot-native/$name").use { input ->
                         File(nativeLibDir, name).outputStream().use { output -> input.copyTo(output) }
                     }
-                    File(nativeLibDir, name).setReadable(true, false)
-                    File(nativeLibDir, name).setExecutable(true, false)
+                    val extracted = File(nativeLibDir, name)
+                    extracted.setReadable(true, false)
+                    extracted.setWritable(true, true)
+                    extracted.setExecutable(true, false)
+                    appendLog("[Native Asset] $name size=${extracted.length()} readable=${extracted.canRead()} executable=${extracted.canExecute()}")
                 } catch (e: Exception) {
                     if (name in required) appendLog("[Native Asset Error] $name missing from APK assets: ${e.message}")
                 }
@@ -647,8 +651,16 @@ class LinuxRuntimeManager(private val context: Context) {
             File(rootfsDir, "usr/bin/bash").exists() -> "/usr/bin/bash"
             else -> "/bin/sh"
         }
-        return listOf(
-            prootBinary.absolutePath,
+        // Android 10+ can deny direct exec of ELF binaries from app-writable filesDir.
+        // Launch the packaged ARM64 PRoot through Android's system linker instead.
+        val androidLinker = File("/system/bin/linker64")
+        val launchPrefix = if (Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a") && androidLinker.exists()) {
+            listOf(androidLinker.absolutePath, prootBinary.absolutePath)
+        } else {
+            listOf(prootBinary.absolutePath)
+        }
+        appendLog("[PRoot Launch] Using ${launchPrefix.first()} for ${prootBinary.name}")
+        return launchPrefix + listOf(
             "--kill-on-exit",
             "--link2symlink",
             "-r", rootfsDir.absolutePath,
