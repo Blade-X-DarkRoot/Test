@@ -38,7 +38,7 @@ class LinuxRuntimeManager(private val context: Context) {
     private val nativeShimDir = File(baseDir, "native_libs")
     val workspaceDir = File(context.filesDir, "workspace")
 
-    private val nativeLibDir = File(context.applicationInfo.nativeLibraryDir)
+    private val nativeLibDir = File(context.filesDir, "native_runtime")
     private val prootBinary = File(nativeLibDir, "libproot.so")
     private val prootLoader = File(nativeLibDir, "libproot-loader.so")
     private val prootLoader32 = File(nativeLibDir, "libproot-loader32.so")
@@ -80,6 +80,7 @@ class LinuxRuntimeManager(private val context: Context) {
                     dir.mkdirs()
                 }
             }
+            extractNativeRuntimeAssets()
             prepareNativeLibraryLinks()
             val hasRootfs = File(rootfsDir, ".rootfs_ok_v4").exists() && File(rootfsDir, "bin/bash").exists()
             if (hasRootfs) writeAptAndDnsConfig()
@@ -138,6 +139,28 @@ class LinuxRuntimeManager(private val context: Context) {
                 """.trimIndent() + "\n"
             )
         } catch (_: Exception) {
+        }
+    }
+
+    private fun extractNativeRuntimeAssets() {
+        try {
+            nativeLibDir.mkdirs()
+            val required = listOf("libproot.so", "libproot-loader.so", "libtalloc.so", "libandroid-shmem.so")
+            val optional = listOf("libproot-loader32.so")
+            for (name in required + optional) {
+                try {
+                    context.assets.open("proot-native/$name").use { input ->
+                        File(nativeLibDir, name).outputStream().use { output -> input.copyTo(output) }
+                    }
+                    File(nativeLibDir, name).setReadable(true, false)
+                    File(nativeLibDir, name).setExecutable(true, false)
+                } catch (e: Exception) {
+                    if (name in required) appendLog("[Native Asset Error] $name missing from APK assets: ${e.message}")
+                }
+            }
+            appendLog("[Native Runtime] Extracted packaged PRoot files to ${nativeLibDir.absolutePath}")
+        } catch (e: Exception) {
+            appendLog("[Native Runtime Error] ${e.message}")
         }
     }
 
