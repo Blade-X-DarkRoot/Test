@@ -153,6 +153,10 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Avoid the action's interactive license prompt; accept licenses below via stdin.
+          accept-android-sdk-licenses: false
+          packages: ''
 
       - name: Accept Android SDK Licenses
         shell: bash
