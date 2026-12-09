@@ -20,7 +20,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("gz", "tar")
+        noCompress += listOf("gz", "tar", "tar.gz")
     }
 
     packaging {
