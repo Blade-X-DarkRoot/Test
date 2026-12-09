@@ -242,8 +242,13 @@ jobs:
             chmod 755 "$JNI_DIR/libproot-loader32.so"
           fi
 
-          find "$EXTRACT_DIR/libtalloc" -type f -name "libtalloc.so*" -exec cp -av {} "$JNI_DIR/" \;
-          find "$EXTRACT_DIR/libandroid-shmem" -type f -name "libandroid-shmem.so*" -exec cp -av {} "$JNI_DIR/" \;
+          TALLOC_FILE="$(find "$EXTRACT_DIR/libtalloc" -type f -name "libtalloc.so*" -print -quit)"
+          SHMEM_FILE="$(find "$EXTRACT_DIR/libandroid-shmem" -type f -name "libandroid-shmem.so*" -print -quit)"
+          test -n "$TALLOC_FILE" && test -s "$TALLOC_FILE"
+          test -n "$SHMEM_FILE" && test -s "$SHMEM_FILE"
+          cp "$TALLOC_FILE" "$JNI_DIR/libtalloc.so"
+          cp "$SHMEM_FILE" "$JNI_DIR/libandroid-shmem.so"
+          chmod 755 "$JNI_DIR/libtalloc.so" "$JNI_DIR/libandroid-shmem.so"
 
           test -s "$JNI_DIR/libproot.so"
           test -s "$JNI_DIR/libproot-loader.so"
