@@ -185,16 +185,27 @@ class LinuxRuntimeManager(private val context: Context) {
     private fun extractBundledNodePackagesIfAvailable(): Boolean {
         return try {
             val assetList = context.assets.list("") ?: emptyArray()
-            if (!assetList.contains(BUNDLED_NODE_ASSET)) {
-                appendLog("[Bundle Error] APK is missing its bundled OmniRoute/OpenCode archive. Rebuild the APK with the AI bundle job.")
+            val bundleParts = assetList.filter { it.startsWith("ai_node_bundle.part") }.sorted()
+            val hasLegacyBundle = assetList.contains(BUNDLED_NODE_ASSET)
+            if (bundleParts.isEmpty() && !hasLegacyBundle) {
+                appendLog("[Bundle Error] APK is missing its bundled OmniRoute/OpenCode archive parts. Rebuild the APK with the AI bundle workflow.")
                 return false
             }
-            updateStatus("Extracting Pre-Bundled OmniRoute $STABLE_OMNIROUTE_VERSION + OpenCode (Offline Fast Mode)...")
+            updateStatus("Reassembling and extracting bundled OmniRoute $STABLE_OMNIROUTE_VERSION + OpenCode...")
             val tempBundle = File(tmpDir, BUNDLED_NODE_ASSET)
-            context.assets.open(BUNDLED_NODE_ASSET).use { input ->
-                FileOutputStream(tempBundle).use { output ->
-                    input.copyTo(output)
+            FileOutputStream(tempBundle).use { output ->
+                if (bundleParts.isNotEmpty()) {
+                    for (partName in bundleParts) {
+                        context.assets.open(partName).use { input -> input.copyTo(output) }
+                    }
+                    appendLog("[Bundle] Reassembled ${bundleParts.size} archive chunks.")
+                } else {
+                    context.assets.open(BUNDLED_NODE_ASSET).use { input -> input.copyTo(output) }
                 }
+            }
+            if (!tempBundle.exists() || tempBundle.length() == 0L) {
+                appendLog("[Bundle Error] Reassembled AI archive is empty.")
+                return false
             }
 
             val usrLibDir = File(rootfsDir, "usr/lib")
