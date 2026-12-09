@@ -90,6 +90,9 @@ class LinuxRuntimeManager(private val context: Context) {
                 File(rootfsDir, "usr/lib/node_modules/opencode-ai/package.json").exists()
             appendLog("[Native PRoot] Path: ${prootBinary.absolutePath} (Exists: ${prootBinary.exists()}, Read: ${prootBinary.canRead()}, Exec: ${prootBinary.canExecute()}, Size: ${prootBinary.length()})")
             appendLog("[Android Linker] /system/bin/linker64 exists=${File("/system/bin/linker64").exists()} executable=${File("/system/bin/linker64").canExecute()}")
+            val bash = File(rootfsDir, "usr/bin/bash")
+            val bashInterp = File(rootfsDir, "lib/ld-linux-aarch64.so.1")
+            appendLog("[RootFS Bash] exists=${bash.exists()} size=${bash.length()} readable=${bash.canRead()} executable=${bash.canExecute()} ELF interpreter path exists=${bashInterp.exists()} canonical=${runCatching { bashInterp.canonicalPath }.getOrDefault("unknown")}")
             appendLog("[Native Loader] Path: ${prootLoader.absolutePath} (Exists: ${prootLoader.exists()}, Exec: ${prootLoader.canExecute()})")
             appendLog("[Native talloc.so] Path: ${libTalloc.absolutePath} (Exists: ${libTalloc.exists()})")
             appendLog("[Android SDK] API ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
@@ -670,6 +673,8 @@ class LinuxRuntimeManager(private val context: Context) {
             "-b", "/proc",
             "-b", "/sys",
             "-b", "${workspaceDir.absolutePath}:/workspace",
+            "-l", prootLoader.absolutePath,
+            "-v", "2",
             shellPath, "-c", shellCommand
         )
     }
