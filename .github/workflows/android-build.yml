@@ -251,6 +251,23 @@ jobs:
           file "$JNI_DIR"/*
           echo "=== PRoot packaging successful ==="
 
+      - name: Copy Native PRoot Runtime into APK Assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSET_DIR="$GITHUB_WORKSPACE/app/src/main/assets/proot-native"
+          JNI_DIR="$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$ASSET_DIR"
+          for name in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
+            test -s "$JNI_DIR/$name"
+            cp "$JNI_DIR/$name" "$ASSET_DIR/$name"
+          done
+          if test -s "$JNI_DIR/libproot-loader32.so"; then
+            cp "$JNI_DIR/libproot-loader32.so" "$ASSET_DIR/libproot-loader32.so"
+          fi
+          ls -lah "$ASSET_DIR"
+          echo "=== Native runtime assets ready ==="
+
       - name: Verify Android Project
         shell: bash
         run: |
@@ -276,7 +293,10 @@ jobs:
           test -s "$APK"
           ls -lh "$APK"
           unzip -l "$APK" | grep "ai_node_bundle.part"
-          unzip -l "$APK" | grep "libproot.so"
+          unzip -l "$APK" | grep "assets/proot-native/libproot.so"
+          unzip -l "$APK" | grep "assets/proot-native/libproot-loader.so"
+          unzip -l "$APK" | grep "assets/proot-native/libtalloc.so"
+          unzip -l "$APK" | grep "assets/proot-native/libandroid-shmem.so"
           echo "=== APK verification successful ==="
 
       - name: Upload Debug APK
