@@ -1,0 +1,413 @@
+
+name: Build OmniCode AI APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle-ai-runtime:
+    name: Bundle OmniRoute and OpenCode
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install AI Packages
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BUNDLE_DIR="/tmp/ai_bundle_prefix"
+
+          rm -rf "$BUNDLE_DIR"
+          mkdir -p "$BUNDLE_DIR"
+
+          npm install \
+            --prefix "$BUNDLE_DIR" \
+            --no-audit \
+            --no-fund \
+            omniroute@3.8.54 \
+            opencode-ai@1.19.6
+
+      - name: Verify AI Package Installation
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BUNDLE_DIR="/tmp/ai_bundle_prefix"
+          BIN_DIR="$BUNDLE_DIR/node_modules/.bin"
+
+          echo "=== Installed packages ==="
+          npm list --prefix "$BUNDLE_DIR" --depth=0
+
+          echo "=== Verify package directories ==="
+          test -d "$BUNDLE_DIR/node_modules/omniroute"
+          test -d "$BUNDLE_DIR/node_modules/opencode-ai"
+
+          echo "=== Available CLI commands ==="
+          ls -la "$BIN_DIR"
+
+          test -e "$BIN_DIR/omniroute"
+          test -e "$BIN_DIR/opencode"
+
+          echo "=== OmniRoute version ==="
+          "$BIN_DIR/omniroute" --version
+
+          echo "=== OpenCode version ==="
+          "$BIN_DIR/opencode" --version
+
+          echo "=== AI package verification successful ==="
+
+      - name: Create AI Runtime Bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BUNDLE_DIR="/tmp/ai_bundle_prefix"
+          OUTPUT="$GITHUB_WORKSPACE/ai_node_bundle.tar.gz"
+          CONTENTS="/tmp/ai_bundle_contents.txt"
+
+          test -d "$BUNDLE_DIR/node_modules"
+
+          echo "=== Creating AI Runtime Bundle ==="
+
+          tar -czf "$OUTPUT" \
+            -C "$BUNDLE_DIR" \
+            node_modules
+
+          test -s "$OUTPUT"
+
+          echo "=== Bundle information ==="
+          ls -lh "$OUTPUT"
+
+          echo "=== Verify bundle contents ==="
+          tar -tzf "$OUTPUT" > "$CONTENTS"
+
+          echo "=== First 30 entries ==="
+          sed -n '1,30p' "$CONTENTS"
+
+          echo "=== Bundle verification successful ==="
+
+      - name: Upload AI Runtime Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-node-bundle
+          path: ai_node_bundle.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+
+    needs: bundle-ai-runtime
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download AI Runtime Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ai-node-bundle
+          path: app/src/main/assets
+
+      - name: Verify AI Bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BUNDLE="app/src/main/assets/ai_node_bundle.tar.gz"
+
+          test -s "$BUNDLE"
+
+          echo "=== AI Bundle ==="
+          ls -lh "$BUNDLE"
+
+          echo "=== Verify archive ==="
+          tar -tzf "$BUNDLE" > /tmp/ai_bundle_contents.txt
+
+          echo "=== First 30 entries ==="
+          sed -n '1,30p' /tmp/ai_bundle_contents.txt
+
+          echo "=== AI Bundle verification successful ==="
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # sdkmanager licenses are interactive by default; CI must feed acceptance.
+          yes | sdkmanager --licenses || true
+
+          # Confirm license state is readable before downloading build components.
+          sdkmanager --list_installed
+
+      - name: Install Android SDK Packages
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Install Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sudo apt-get update
+
+          sudo apt-get install -y \
+            curl \
+            wget \
+            gzip \
+            tar \
+            dpkg-dev \
+            unzip \
+            file
+
+      - name: Download and Package Termux PRoot
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TERMUX_REPO="https://packages.termux.dev/apt/termux-main"
+          INDEX_URL="$TERMUX_REPO/dists/stable/main/binary-aarch64/Packages.gz"
+
+          WORK_DIR="/tmp/termux_deb"
+          EXTRACT_DIR="$WORK_DIR/extracted"
+
+          JNI_DIR="$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
+
+          mkdir -p "$WORK_DIR"
+          mkdir -p "$EXTRACT_DIR"
+          mkdir -p "$JNI_DIR"
+
+          echo "=== Download Termux package index ==="
+
+          curl -fL --retry 3 \
+            "$INDEX_URL" \
+            -o "$WORK_DIR/Packages.gz"
+
+          gzip -dc "$WORK_DIR/Packages.gz" \
+            > "$WORK_DIR/Packages"
+
+          PKG_INDEX="$(cat "$WORK_DIR/Packages")"
+
+          get_deb_path() {
+            local package="$1"
+
+            awk -v pkg="$package" '
+              $0 == "Package: " pkg {
+                found=1
+              }
+
+              found && /^Filename:/ {
+                print $2
+                exit
+              }
+            ' <<< "$PKG_INDEX"
+          }
+
+          download_extract() {
+            local package="$1"
+            local filename
+
+            filename="$(get_deb_path "$package")"
+
+            if [ -z "$filename" ]; then
+              echo "ERROR: Package not found: $package"
+              exit 1
+            fi
+
+            echo "=== Download package: $package ==="
+
+            curl -fL --retry 3 \
+              "$TERMUX_REPO/$filename" \
+              -o "$WORK_DIR/$package.deb"
+
+            test -s "$WORK_DIR/$package.deb"
+
+            dpkg-deb -x \
+              "$WORK_DIR/$package.deb" \
+              "$EXTRACT_DIR/$package"
+          }
+
+          download_extract proot
+          download_extract libtalloc
+          download_extract libandroid-shmem
+
+          echo "=== Locate PRoot executable ==="
+
+          PROOT_BIN="$(
+            find "$EXTRACT_DIR/proot" \
+              -type f \
+              -path "*/bin/proot" \
+              -print -quit
+          )"
+
+          if [ -z "$PROOT_BIN" ]; then
+            PROOT_BIN="$(
+              find "$EXTRACT_DIR/proot" \
+                -type f \
+                -name proot \
+                -print -quit
+            )"
+          fi
+
+          if [ -z "$PROOT_BIN" ]; then
+            echo "ERROR: PRoot executable not found"
+            find "$EXTRACT_DIR/proot" -type f
+            exit 1
+          fi
+
+          test -s "$PROOT_BIN"
+
+          cp "$PROOT_BIN" "$JNI_DIR/libproot.so"
+          chmod 755 "$JNI_DIR/libproot.so"
+
+          echo "=== Locate PRoot loaders ==="
+
+          LOADER="$(
+            find "$EXTRACT_DIR/proot" \
+              -type f \
+              -name loader \
+              -print -quit
+          )"
+
+          LOADER32="$(
+            find "$EXTRACT_DIR/proot" \
+              -type f \
+              -name loader32 \
+              -print -quit
+          )"
+
+          if [ -z "$LOADER" ]; then
+            LOADER="$(
+              find "$EXTRACT_DIR/proot" \
+                -type f \
+                -name proot-loader \
+                -print -quit
+            )"
+          fi
+
+          if [ -z "$LOADER32" ]; then
+            LOADER32="$(
+              find "$EXTRACT_DIR/proot" \
+                -type f \
+                -name proot-loader32 \
+                -print -quit
+            )"
+          fi
+
+          if [ -z "$LOADER" ]; then
+            echo "ERROR: PRoot loader not found"
+            find "$EXTRACT_DIR/proot" -type f
+            exit 1
+          fi
+
+          cp "$LOADER" "$JNI_DIR/libproot-loader.so"
+          chmod 755 "$JNI_DIR/libproot-loader.so"
+
+          if [ -n "$LOADER32" ]; then
+            cp "$LOADER32" "$JNI_DIR/libproot-loader32.so"
+            chmod 755 "$JNI_DIR/libproot-loader32.so"
+          fi
+
+          echo "=== Copy native dependencies ==="
+
+          find "$EXTRACT_DIR/libtalloc" \
+            -type f \
+            -name "libtalloc.so*" \
+            -exec cp -av {} "$JNI_DIR/" \;
+
+          find "$EXTRACT_DIR/libandroid-shmem" \
+            -type f \
+            -name "libandroid-shmem.so*" \
+            -exec cp -av {} "$JNI_DIR/" \;
+
+          echo "=== Verify native files ==="
+
+          test -s "$JNI_DIR/libproot.so"
+          test -s "$JNI_DIR/libproot-loader.so"
+
+          echo "=== Native libraries ==="
+          ls -lah "$JNI_DIR"
+
+          echo "=== File information ==="
+          file "$JNI_DIR"/*
+
+          echo "=== PRoot packaging successful ==="
+
+      - name: Verify Android Project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+
+          echo "=== Android project files found ==="
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gradle \
+            --no-daemon \
+            --stacktrace \
+            assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+
+          test -s "$APK"
+
+          echo "=== APK size ==="
+          ls -lh "$APK"
+
+          echo "=== Verify bundled AI runtime ==="
+          unzip -l "$APK" | grep "ai_node_bundle.tar.gz"
+
+          echo "=== Verify PRoot ==="
+          unzip -l "$APK" | grep "libproot.so"
+
+          echo "=== APK verification successful ==="
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniCode-AI-Debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
