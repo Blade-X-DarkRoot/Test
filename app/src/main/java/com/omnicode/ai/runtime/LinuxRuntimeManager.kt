@@ -719,11 +719,12 @@ class LinuxRuntimeManager(private val context: Context) {
                                         // copyTo() drains the entire archive, not just this entry,
                                         // which silently skips all later files during extraction.
                                         val buffer = ByteArray(64 * 1024)
-                                        var remaining = entry.size
+                                        val expectedSize = entry.size
+                                        var remaining = expectedSize
                                         while (remaining > 0L) {
                                             val read = tais.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                                             if (read < 0) {
-                                                throw EOFException("Truncated TAR entry: ${entry.name}; expected ${entry.size} bytes, remaining ${remaining}")
+                                                throw EOFException("Truncated TAR entry: $cleanName; expected $expectedSize bytes, remaining $remaining")
                                             }
                                             fos.write(buffer, 0, read)
                                             remaining -= read.toLong()
