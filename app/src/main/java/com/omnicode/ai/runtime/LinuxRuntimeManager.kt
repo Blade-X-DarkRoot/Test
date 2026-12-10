@@ -236,7 +236,7 @@ class LinuxRuntimeManager(private val context: Context) {
             val binDir = File(rootfsDir, "usr/bin")
             binDir.mkdirs()
             val binLinks = listOf(
-                "omniroute" to "../lib/node_modules/omniroute/bin/omniroute.js",
+                "omniroute" to "../lib/node_modules/omniroute/bin/omniroute.mjs",
                 "opencode" to "../lib/node_modules/opencode-ai/bin/opencode.exe"
             )
             for ((binName, relTarget) in binLinks) {
@@ -255,7 +255,7 @@ class LinuxRuntimeManager(private val context: Context) {
                 }
             }
             val omniPkg = File(rootfsDir, "usr/lib/node_modules/omniroute/package.json")
-            val omniCli = File(rootfsDir, "usr/lib/node_modules/omniroute/bin/omniroute.js")
+            val omniCli = File(rootfsDir, "usr/lib/node_modules/omniroute/bin/omniroute.mjs")
             val openCodePkg = File(rootfsDir, "usr/lib/node_modules/opencode-ai/package.json")
             val openCodeCli = File(rootfsDir, "usr/lib/node_modules/opencode-ai/bin/opencode.exe")
             if (!omniPkg.exists() || !omniCli.exists() || !openCodePkg.exists() || !openCodeCli.exists()) {
@@ -449,8 +449,8 @@ class LinuxRuntimeManager(private val context: Context) {
                 val startCmd = """
                     if [ -x /usr/bin/omniroute ]; then
                         /usr/bin/omniroute --port 20128
-                    elif [ -f /usr/lib/node_modules/omniroute/bin/omniroute.js ]; then
-                        node /usr/lib/node_modules/omniroute/bin/omniroute.js --port 20128
+                    elif [ -f /usr/lib/node_modules/omniroute/bin/omniroute.mjs ]; then
+                        node /usr/lib/node_modules/omniroute/bin/omniroute.mjs --port 20128
                     else
                         echo "FATAL: Bundled OmniRoute missing; reinstall/update the app bundle."
                         exit 127
