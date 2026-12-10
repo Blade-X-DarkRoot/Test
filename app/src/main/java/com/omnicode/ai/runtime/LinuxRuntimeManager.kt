@@ -90,9 +90,14 @@ class LinuxRuntimeManager(private val context: Context) {
                 File(rootfsDir, "usr/lib/node_modules/opencode-ai/package.json").exists()
             appendLog("[Native PRoot] Path: ${prootBinary.absolutePath} (Exists: ${prootBinary.exists()}, Read: ${prootBinary.canRead()}, Exec: ${prootBinary.canExecute()}, Size: ${prootBinary.length()})")
             appendLog("[Android Linker] /system/bin/linker64 exists=${File("/system/bin/linker64").exists()} executable=${File("/system/bin/linker64").canExecute()}")
-            val bash = File(rootfsDir, "usr/bin/bash")
+            val guestShells = listOf("bin/sh", "usr/bin/sh", "bin/dash", "usr/bin/dash", "bin/bash", "usr/bin/bash")
+                .map { File(rootfsDir, it) }
+            guestShells.forEach { shell ->
+                appendLog("[RootFS Shell] ${shell.relativeTo(rootfsDir)} exists=${shell.exists()} size=${shell.length()} readable=${shell.canRead()} executable=${shell.canExecute()} canonical=${runCatching { shell.canonicalPath }.getOrDefault("unknown")}")
+            }
             val bashInterp = File(rootfsDir, "lib/ld-linux-aarch64.so.1")
-            appendLog("[RootFS Bash] exists=${bash.exists()} size=${bash.length()} readable=${bash.canRead()} executable=${bash.canExecute()} ELF interpreter path exists=${bashInterp.exists()} canonical=${runCatching { bashInterp.canonicalPath }.getOrDefault("unknown")}")
+            appendLog("[RootFS ELF Interpreter] exists=${bashInterp.exists()} canonical=${runCatching { bashInterp.canonicalPath }.getOrDefault("unknown")}")
+            appendLog("[PRoot Loader Bind] host=${prootLoader.absolutePath} guest=/opt/omnicode/native/libproot-loader.so")
             appendLog("[Native Loader] Path: ${prootLoader.absolutePath} (Exists: ${prootLoader.exists()}, Exec: ${prootLoader.canExecute()})")
             appendLog("[Native talloc.so] Path: ${libTalloc.absolutePath} (Exists: ${libTalloc.exists()})")
             appendLog("[Android SDK] API ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
@@ -649,10 +654,16 @@ class LinuxRuntimeManager(private val context: Context) {
     }
 
     private fun buildProotCommand(shellCommand: String): List<String> {
+        // Ubuntu Base does not guarantee bash is preinstalled. Prefer its real POSIX shell.
+        // Do not manufacture bash by copying dash: scripts with bash syntax would fail later.
         val shellPath = when {
+            File(rootfsDir, "bin/sh").exists() -> "/bin/sh"
+            File(rootfsDir, "usr/bin/sh").exists() -> "/usr/bin/sh"
+            File(rootfsDir, "bin/dash").exists() -> "/bin/dash"
+            File(rootfsDir, "usr/bin/dash").exists() -> "/usr/bin/dash"
             File(rootfsDir, "bin/bash").exists() -> "/bin/bash"
             File(rootfsDir, "usr/bin/bash").exists() -> "/usr/bin/bash"
-            else -> "/bin/sh"
+            else -> throw IllegalStateException("Ubuntu RootFS has no real sh/dash/bash executable")
         }
         // Android 10+ can deny direct exec of ELF binaries from app-writable filesDir.
         // Launch the packaged ARM64 PRoot through Android's system linker instead.
@@ -673,7 +684,10 @@ class LinuxRuntimeManager(private val context: Context) {
             "-b", "/proc",
             "-b", "/sys",
             "-b", "${workspaceDir.absolutePath}:/workspace",
-            "-l", prootLoader.absolutePath,
+            // PRoot resolves -l from inside the guest root. Bind host app-private native
+            // assets into the guest and pass the guest-visible loader path, not host path.
+            "-b", "${nativeLibDir.absolutePath}:/opt/omnicode/native",
+            "-l", "/opt/omnicode/native/libproot-loader.so",
             "-v", "2",
             shellPath, "-c", shellCommand
         )
