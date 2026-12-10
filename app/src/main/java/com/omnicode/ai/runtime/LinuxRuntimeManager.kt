@@ -204,7 +204,7 @@ class LinuxRuntimeManager(private val context: Context) {
     private fun extractBundledNodePackagesIfAvailable(): Boolean {
         return try {
             val assetList = context.assets.list("") ?: emptyArray()
-            val bundleParts = assetList.filter { it.startsWith("ai_node_bundle.part") }.sorted()
+            val bundleParts = assetList.filter { it.startsWith(BUNDLED_CHUNK_PREFIX) }.sorted()
             val hasLegacyBundle = assetList.contains(BUNDLED_NODE_ASSET)
             if (bundleParts.isEmpty() && !hasLegacyBundle) {
                 appendLog("[Bundle Error] APK is missing its bundled OmniRoute/OpenCode archive parts. Rebuild the APK with the AI bundle workflow.")
