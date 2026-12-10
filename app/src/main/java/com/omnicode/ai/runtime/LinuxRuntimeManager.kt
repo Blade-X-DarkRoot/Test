@@ -237,7 +237,7 @@ class LinuxRuntimeManager(private val context: Context) {
             binDir.mkdirs()
             val binLinks = listOf(
                 "omniroute" to "../lib/node_modules/omniroute/bin/omniroute.js",
-                "opencode" to "../lib/node_modules/opencode-ai/bin/opencode"
+                "opencode" to "../lib/node_modules/opencode-ai/bin/opencode.exe"
             )
             for ((binName, relTarget) in binLinks) {
                 val targetFile = File(rootfsDir, "usr/lib/" + relTarget.removePrefix("../lib/"))
@@ -257,7 +257,7 @@ class LinuxRuntimeManager(private val context: Context) {
             val omniPkg = File(rootfsDir, "usr/lib/node_modules/omniroute/package.json")
             val omniCli = File(rootfsDir, "usr/lib/node_modules/omniroute/bin/omniroute.js")
             val openCodePkg = File(rootfsDir, "usr/lib/node_modules/opencode-ai/package.json")
-            val openCodeCli = File(rootfsDir, "usr/lib/node_modules/opencode-ai/bin/opencode")
+            val openCodeCli = File(rootfsDir, "usr/lib/node_modules/opencode-ai/bin/opencode.exe")
             if (!omniPkg.exists() || !omniCli.exists() || !openCodePkg.exists() || !openCodeCli.exists()) {
                 appendLog("[Bundle Error] Required OmniRoute/OpenCode package files missing after extraction.")
                 return false
@@ -502,8 +502,8 @@ class LinuxRuntimeManager(private val context: Context) {
                 val startCmd = """
                     if [ -x /usr/bin/opencode ]; then
                         /usr/bin/opencode serve --port 4096
-                    elif [ -x /usr/lib/node_modules/opencode-ai/bin/opencode ]; then
-                        /usr/lib/node_modules/opencode-ai/bin/opencode serve --port 4096
+                    elif [ -x /usr/lib/node_modules/opencode-ai/bin/opencode.exe ]; then
+                        /usr/lib/node_modules/opencode-ai/bin/opencode.exe serve --port 4096
                     else
                         echo "FATAL: Bundled OpenCode missing; reinstall/update the app bundle."
                         exit 127
