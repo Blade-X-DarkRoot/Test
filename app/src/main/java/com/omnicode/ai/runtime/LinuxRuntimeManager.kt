@@ -38,7 +38,7 @@ class LinuxRuntimeManager(private val context: Context) {
     private val nativeShimDir = File(baseDir, "native_libs")
     val workspaceDir = File(context.filesDir, "workspace")
 
-    private val nativeLibDir = File(context.filesDir, "native_runtime")
+    private val nativeLibDir = File(context.applicationInfo.nativeLibraryDir)
     private val prootBinary = File(nativeLibDir, "libproot.so")
     private val prootLoader = File(nativeLibDir, "libproot-loader.so")
     private val prootLoader32 = File(nativeLibDir, "libproot-loader32.so")
@@ -666,9 +666,6 @@ class LinuxRuntimeManager(private val context: Context) {
             "-b", "${workspaceDir.absolutePath}:/workspace",
             // PRoot resolves -l from inside the guest root. Bind host app-private native
             // assets into the guest and pass the guest-visible loader path, not host path.
-            "-b", "${nativeLibDir.absolutePath}:/opt/omnicode/native",
-            "-l", "/opt/omnicode/native/libproot-loader.so",
-            "-v", "2",
             shellPath, "-c", shellCommand
         )
     }
