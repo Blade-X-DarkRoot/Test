@@ -28,6 +28,7 @@ class LinuxRuntimeManager(private val context: Context) {
     companion object {
         const val STABLE_OMNIROUTE_VERSION = "3.8.54"
         const val BUNDLED_NODE_ASSET = "ai_node_bundle.tar.gz"
+        const val BUNDLED_CHUNK_PREFIX = "ai_node_bundle.tar.gz.part"
     }
 
     private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
