@@ -388,51 +388,31 @@ class LinuxRuntimeManager(private val context: Context) {
     }
 
     private fun ensureRootfsPermissionsAndShells() {
-        val executableDirs = listOf("bin", "sbin", "usr/bin", "usr/sbin", "usr/local/bin", "lib", "usr/lib")
-        executableDirs.forEach { rel ->
+        // Do not treat missing guest shell files as a permission problem.
+        // Ubuntu Base uses symlinks heavily; preserve them and diagnose extraction.
+        val requiredDirs = listOf("bin", "sbin", "usr", "usr/bin", "lib", "usr/lib", "etc")
+        requiredDirs.forEach { rel ->
             val dir = File(rootfsDir, rel)
-            if (dir.exists()) {
-                dir.walkTopDown().forEach { f ->
-                    try {
-                        if (f.isFile) {
-                            f.setReadable(true, false)
-                            if (rel.contains("bin") || f.name.endsWith(".so") || f.name.contains(".so.")) {
-                                f.setExecutable(true, false)
-                            }
-                        }
-                    } catch (_: Exception) {
-                    }
-                }
+            if (!dir.exists()) {
+                appendLog("[RootFS Extract Warning] Required directory missing: /$rel")
+            } else if (dir.isDirectory) {
+                dir.setReadable(true, false)
+                dir.setExecutable(true, false)
             }
         }
 
-        val candidates = listOf(
-            File(rootfsDir, "usr/bin/bash"),
-            File(rootfsDir, "bin/bash"),
-            File(rootfsDir, "usr/bin/dash"),
-            File(rootfsDir, "bin/dash"),
-            File(rootfsDir, "usr/bin/sh"),
-            File(rootfsDir, "bin/sh")
-        )
-        val workingShell = candidates.firstOrNull { it.exists() && it.isFile && it.length() > 0L }
-
-        if (workingShell != null) {
-            listOf(
-                File(rootfsDir, "bin/sh"),
-                File(rootfsDir, "usr/bin/sh"),
-                File(rootfsDir, "bin/bash"),
-                File(rootfsDir, "usr/bin/bash")
-            ).forEach { targetShell ->
-                try {
-                    if (!targetShell.exists() || targetShell.length() == 0L) {
-                        targetShell.parentFile?.mkdirs()
-                        workingShell.copyTo(targetShell, overwrite = true)
-                    }
-                    targetShell.setReadable(true, false)
-                    targetShell.setExecutable(true, false)
-                } catch (_: Exception) {
-                }
-            }
+        val shellCandidates = listOf("bin/sh", "usr/bin/sh", "bin/dash", "usr/bin/dash", "bin/bash", "usr/bin/bash")
+        val foundShell = shellCandidates.firstOrNull { rel ->
+            val f = File(rootfsDir, rel)
+            f.exists() && f.isFile && f.length() > 0L
+        }
+        if (foundShell == null) {
+            appendLog("[RootFS Extract Error] No executable shell in Ubuntu Base archive. RootFS extraction is incomplete or symlink resolution failed.")
+        } else {
+            val shellFile = File(rootfsDir, foundShell)
+            shellFile.setReadable(true, false)
+            shellFile.setExecutable(true, false)
+            appendLog("[RootFS Extract] Shell candidate selected: /$foundShell (${shellFile.length()} bytes)")
         }
     }
 
