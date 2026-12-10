@@ -715,7 +715,19 @@ class LinuxRuntimeManager(private val context: Context) {
                                 } else {
                                     outFile.parentFile?.mkdirs()
                                     FileOutputStream(outFile).use { fos ->
-                                        tais.copyTo(fos)
+                                        // TarArchiveInputStream is a multi-entry stream.
+                                        // copyTo() drains the entire archive, not just this entry,
+                                        // which silently skips all later files during extraction.
+                                        val buffer = ByteArray(64 * 1024)
+                                        var remaining = entry.size
+                                        while (remaining > 0L) {
+                                            val read = tais.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                            if (read < 0) {
+                                                throw EOFException("Truncated TAR entry: ${entry.name}; expected ${entry.size} bytes, remaining ${remaining}")
+                                            }
+                                            fos.write(buffer, 0, read)
+                                            remaining -= read.toLong()
+                                        }
                                     }
                                     outFile.setReadable(true, false)
                                     if ((entry.mode and 0b001001001) != 0) {
