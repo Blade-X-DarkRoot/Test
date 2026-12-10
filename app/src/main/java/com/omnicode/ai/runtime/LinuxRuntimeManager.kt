@@ -348,6 +348,17 @@ class LinuxRuntimeManager(private val context: Context) {
                 chmod -R +x /usr/lib/node_modules/.bin /usr/bin/omniroute /usr/bin/opencode 2>/dev/null || true
                 node -e "const o=require('/usr/lib/node_modules/omniroute/package.json'); if(o.version!=='$STABLE_OMNIROUTE_VERSION') process.exit(7); console.log('OmniRoute',o.version)"
                 omniroute --version
+                # The bundled opencode-ai npm package was packed with lifecycle scripts disabled.
+                # Run its official postinstall now so the platform launcher/binary is initialized.
+                if [ -f /usr/lib/node_modules/opencode-ai/postinstall.mjs ]; then
+                    echo "[OpenCode Setup] Running bundled official postinstall.mjs..."
+                    cd /usr/lib/node_modules/opencode-ai
+                    node postinstall.mjs
+                    cd /
+                else
+                    echo "[OpenCode Setup Error] postinstall.mjs is missing from the bundled package."
+                    exit 12
+                fi
                 opencode --version
                 echo "VERIFIED_OK"
             """.trimIndent()
