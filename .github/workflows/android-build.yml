@@ -129,6 +129,9 @@ jobs:
           test -s "$APK"
           unzip -t "$APK"
           unzip -l "$APK" | grep 'ai_node_bundle.tar.gz.part'
+          PART_COUNT="$(find app/src/main/assets -maxdepth 1 -type f -name 'ai_node_bundle.tar.gz.part[0-9][0-9]' | wc -l)"
+          test "$PART_COUNT" -gt 0 || { echo "FATAL: bundle split parts missing or incorrectly named"; exit 1; }
+          echo "Verified $PART_COUNT correctly named OmniRoute/OpenCode bundle parts."
           ls -lh "$APK"
 
       - name: Upload OmniCode AI APK
