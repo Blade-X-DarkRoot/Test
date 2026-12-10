@@ -152,27 +152,11 @@ class LinuxRuntimeManager(private val context: Context) {
     }
 
     private fun extractNativeRuntimeAssets() {
-        try {
-            nativeLibDir.mkdirs()
-            val required = listOf("libproot.so", "libproot-loader.so", "libtalloc.so", "libandroid-shmem.so")
-            val optional = listOf("libproot-loader32.so")
-            for (name in required + optional) {
-                try {
-                    context.assets.open("proot-native/$name").use { input ->
-                        File(nativeLibDir, name).outputStream().use { output -> input.copyTo(output) }
-                    }
-                    val extracted = File(nativeLibDir, name)
-                    extracted.setReadable(true, false)
-                    extracted.setWritable(true, true)
-                    extracted.setExecutable(true, false)
-                    appendLog("[Native Asset] $name size=${extracted.length()} readable=${extracted.canRead()} executable=${extracted.canExecute()}")
-                } catch (e: Exception) {
-                    if (name in required) appendLog("[Native Asset Error] $name missing from APK assets: ${e.message}")
-                }
-            }
-            appendLog("[Native Runtime] Extracted packaged PRoot files to ${nativeLibDir.absolutePath}")
-        } catch (e: Exception) {
-            appendLog("[Native Runtime Error] ${e.message}")
+        val required = listOf("libproot.so", "libproot-loader.so", "libtalloc.so", "libandroid-shmem.so")
+        required.forEach { name ->
+            val file = File(nativeLibDir, name)
+            appendLog("[Native APK Library] " + name + " exists=" + file.exists() + " readable=" + file.canRead() + " executable=" + file.canExecute() + " size=" + file.length() + " path=" + file.absolutePath)
+            if (!file.exists() || !file.canRead()) appendLog("[Native APK Library Error] Missing packaged library: " + name)
         }
     }
 
