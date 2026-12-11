@@ -9,7 +9,39 @@ permissions:
   contents: read
 
 jobs:
+  bundle:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Pre-Bundle OmniRoute and OpenCode (ARM64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="/tmp/ai_bundle_prefix"
+          mkdir -p "$BUNDLE" /tmp/parts
+          npm install --prefix "$BUNDLE" omniroute@3.8.54 opencode-ai@1.19.6 --no-audit --no-fund --legacy-peer-deps
+          test -f "$BUNDLE/node_modules/opencode-linux-arm64/package.json"
+          "$BUNDLE/node_modules/.bin/opencode" --version
+          "$BUNDLE/node_modules/.bin/omniroute" --version
+          # --hard-dereference: the app's extractor cannot read hard links
+          tar --hard-dereference -czf /tmp/ai_node_bundle.tar.gz -C "$BUNDLE" node_modules
+          split -b 45M -d -a 2 /tmp/ai_node_bundle.tar.gz /tmp/parts/ai_node_bundle.tar.gz.part
+          ls -lh /tmp/parts
+
+      - name: Upload AI Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-node-bundle
+          path: /tmp/parts/
+          if-no-files-found: error
+          retention-days: 1
+
   build:
+    needs: bundle
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -67,26 +99,11 @@ jobs:
           ls -lh "$JNI"
           file "$JNI"/*.so
 
-      - name: Setup Node.js 22 for Pre-Bundling
-        uses: actions/setup-node@v4
+      - name: Download AI Bundle (built on ARM64)
+        uses: actions/download-artifact@v4
         with:
-          node-version: "22"
-
-      - name: Pre-Bundle OmniRoute and OpenCode into APK Assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          BUNDLE="/tmp/ai_bundle_prefix"
-          mkdir -p "$BUNDLE" app/src/main/assets
-          rm -f app/src/main/assets/ai_node_bundle.tar.gz*
-          npm install --prefix "$BUNDLE" omniroute@3.8.54 opencode-ai@1.19.6 --no-audit --no-fund --legacy-peer-deps --ignore-scripts
-          test -f "$BUNDLE/node_modules/omniroute/package.json"
-          test -f "$BUNDLE/node_modules/opencode-ai/package.json"
-          node -e "const a=require('$BUNDLE/node_modules/omniroute/package.json'); const b=require('$BUNDLE/node_modules/opencode-ai/package.json'); console.log('OmniRoute',a.version,a.bin); console.log('OpenCode',b.version,b.bin)"
-          tar -czf /tmp/ai_node_bundle.tar.gz -C "$BUNDLE" node_modules
-          tar -tzf /tmp/ai_node_bundle.tar.gz | grep -E 'node_modules/(omniroute|opencode-ai)/package.json'
-          split -b 45M -d -a 2 /tmp/ai_node_bundle.tar.gz app/src/main/assets/ai_node_bundle.tar.gz.part
-          ls -lh app/src/main/assets/ai_node_bundle.tar.gz.part*
+          name: ai-node-bundle
+          path: app/src/main/assets
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
