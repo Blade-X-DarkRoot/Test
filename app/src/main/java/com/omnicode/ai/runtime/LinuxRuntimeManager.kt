@@ -232,7 +232,7 @@ class LinuxRuntimeManager(private val context: Context) {
             usrLibDir.mkdirs()
             // Remove old copies so stale files do not pile up after an app update.
             listOf("omniroute", "opencode-ai", "opencode-linux-arm64").forEach {
-                File(usrLibDir, "node_modules/\$it").deleteRecursively()
+                File(usrLibDir, "node_modules/$it").deleteRecursively()
             }
             extractTarGz(tempBundle, usrLibDir)
             if (tempBundle.exists()) tempBundle.delete()
@@ -252,8 +252,8 @@ class LinuxRuntimeManager(private val context: Context) {
                     val p = Runtime.getRuntime().exec(arrayOf("ln", "-sf", relTarget, linkFile.absolutePath))
                     if (p.waitFor() != 0 || !linkFile.exists()) {
                         val executablePath = "/usr/lib/${relTarget.removePrefix("../lib/")}"
-                        val launcher = if (binName == "opencode") "exec \\"\$executablePath\\" \\"\$@\\"" else "exec node \\"\$executablePath\\" \\"\$@\\"" 
-                        linkFile.writeText("#!/usr/bin/env bash\n\$launcher\n")
+                        val launcher = if (binName == "opencode") "exec \\"$executablePath\\" \\"$@\\"" else "exec node \\"$executablePath\\" \\"$@\\"" 
+                        linkFile.writeText("#!/usr/bin/env bash\n$launcher\n")
                         linkFile.setExecutable(true, false)
                     }
                 }
@@ -397,7 +397,7 @@ class LinuxRuntimeManager(private val context: Context) {
         requiredDirs.forEach { rel ->
             val dir = File(rootfsDir, rel)
             if (!dir.exists()) {
-                appendLog("[RootFS Extract Warning] Required directory missing: /\$rel")
+                appendLog("[RootFS Extract Warning] Required directory missing: /$rel")
             } else if (dir.isDirectory) {
                 dir.setReadable(true, false)
                 dir.setExecutable(true, false)
@@ -415,7 +415,7 @@ class LinuxRuntimeManager(private val context: Context) {
             val shellFile = File(rootfsDir, foundShell)
             shellFile.setReadable(true, false)
             shellFile.setExecutable(true, false)
-            appendLog("[RootFS Extract] Shell candidate selected: /\$foundShell (${shellFile.length()} bytes)")
+            appendLog("[RootFS Extract] Shell candidate selected: /$foundShell (${shellFile.length()} bytes)")
         }
     }
 
@@ -434,7 +434,7 @@ class LinuxRuntimeManager(private val context: Context) {
 
             val configJson = JSONObject().apply {
                 put("\$schema", "https://opencode.ai/config.json")
-                put("model", "omniroute/\$model")
+                put("model", "omniroute/$model")
                 put("provider", JSONObject().apply {
                     put("omniroute", JSONObject().apply {
                         put("npm", "@ai-sdk/openai-compatible")
@@ -583,7 +583,7 @@ class LinuxRuntimeManager(private val context: Context) {
             return@withContext CommandResult(0, "")
         }
 
-        appendLog("\nroot@omnicode:/workspace# \$trimmed")
+        appendLog("\nroot@omnicode:/workspace# $trimmed")
         return@withContext try {
             val rootfsExists = File(rootfsDir, "bin/bash").exists() || File(rootfsDir, "bin/sh").exists()
             if (!prootBinary.exists()) {
@@ -601,7 +601,7 @@ class LinuxRuntimeManager(private val context: Context) {
 
             writeAptAndDnsConfig()
 
-            val wrappedCommand = "mkdir -p /root /workspace /tmp && cd /workspace && \$trimmed"
+            val wrappedCommand = "mkdir -p /root /workspace /tmp && cd /workspace && $trimmed"
             val cmd = buildProotCommand(wrappedCommand)
             val pb = ProcessBuilder(cmd)
             setupProotEnv(pb, extraEnv)
@@ -626,7 +626,7 @@ class LinuxRuntimeManager(private val context: Context) {
             if (code == 0 && output.isEmpty()) {
                 appendLog("[OK]")
             } else if (code != 0) {
-                appendLog("[Exit Code: \$code]")
+                appendLog("[Exit Code: $code]")
             }
             CommandResult(code, output.toString())
         } catch (e: Exception) {
@@ -698,9 +698,9 @@ class LinuxRuntimeManager(private val context: Context) {
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} downloading \$url")
+                throw IOException("HTTP ${response.code} downloading $url")
             }
-            val body = response.body ?: throw IOException("Empty response body from \$url")
+            val body = response.body ?: throw IOException("Empty response body from $url")
             dest.parentFile?.mkdirs()
             body.byteStream().use { input ->
                 FileOutputStream(dest).use { output ->
@@ -743,7 +743,7 @@ class LinuxRuntimeManager(private val context: Context) {
                                         while (remaining > 0L) {
                                             val read = tais.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                                             if (read < 0) {
-                                                throw EOFException("Truncated TAR entry: \$cleanName; expected \$expectedSize bytes, remaining \$remaining")
+                                                throw EOFException("Truncated TAR entry: $cleanName; expected $expectedSize bytes, remaining $remaining")
                                             }
                                             fos.write(buffer, 0, read)
                                             remaining -= read.toLong()
@@ -801,11 +801,11 @@ class LinuxRuntimeManager(private val context: Context) {
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
                     val cleanLine = (line ?: "").replace(Regex("\u001B\\[[;\\d]*[ -/]*[@-~]"), "")
-                    appendLog("\$prefix \$cleanLine")
+                    appendLog("$prefix $cleanLine")
                 }
             }
         } catch (e: Exception) {
-            appendLog("\$prefix [Stream Ended] ${e.message}")
+            appendLog("$prefix [Stream Ended] ${e.message}")
         }
     }
 
@@ -819,7 +819,7 @@ class LinuxRuntimeManager(private val context: Context) {
 
     private fun updateStatus(msg: String) {
         _installProgress.value = msg
-        appendLog("[Status] \$msg")
+        appendLog("[Status] $msg")
     }
 
     fun appendServiceLog(msg: String) = appendLog(msg)
