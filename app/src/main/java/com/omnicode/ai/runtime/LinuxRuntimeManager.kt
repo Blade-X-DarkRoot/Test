@@ -252,7 +252,7 @@ class LinuxRuntimeManager(private val context: Context) {
                     val p = Runtime.getRuntime().exec(arrayOf("ln", "-sf", relTarget, linkFile.absolutePath))
                     if (p.waitFor() != 0 || !linkFile.exists()) {
                         val executablePath = "/usr/lib/${relTarget.removePrefix("../lib/")}"
-                        val launcher = if (binName == "opencode") "exec \\"$executablePath\\" \\"$@\\"" else "exec node \\"$executablePath\\" \\"$@\\"" 
+                        val launcher = if (binName == "opencode") "exec \"$executablePath\" \"$@\"" else "exec node \"$executablePath\" \"$@\""
                         linkFile.writeText("#!/usr/bin/env bash\n$launcher\n")
                         linkFile.setExecutable(true, false)
                     }
