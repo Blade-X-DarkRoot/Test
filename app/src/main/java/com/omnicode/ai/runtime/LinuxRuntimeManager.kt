@@ -211,7 +211,7 @@ class LinuxRuntimeManager(private val context: Context) {
                 appendLog("[Bundle Error] APK is missing its bundled OmniRoute/OpenCode archive parts. Rebuild the APK with the AI bundle workflow.")
                 return false
             }
-            updateStatus("Reassembling and extracting bundled OmniRoute $STABLE_OMNIROUTE_VERSION + OpenCode...")
+            updateStatus("Reassembling and extracting bundled OmniRoute ${STABLE_OMNIROUTE_VERSION} + OpenCode...")
             val tempBundle = File(tmpDir, BUNDLED_NODE_ASSET)
             FileOutputStream(tempBundle).use { output ->
                 if (bundleParts.isNotEmpty()) {
@@ -248,7 +248,8 @@ class LinuxRuntimeManager(private val context: Context) {
                     val p = Runtime.getRuntime().exec(arrayOf("ln", "-sf", relTarget, linkFile.absolutePath))
                     if (p.waitFor() != 0 || !linkFile.exists()) {
                         val executablePath = "/usr/lib/${relTarget.removePrefix("../lib/")}"
-                        val launcher = if (binName == "opencode") "exec \"$executablePath\" \"\$@\"" else "exec node \"$executablePath\" \"\$@\""
+                        val launcher = if (binName == "opencode") "exec \"$executablePath\" \"\$@\""
+                        else "exec node \"$executablePath\" \"\$@\""
                         linkFile.writeText("#!/usr/bin/env bash\n$launcher\n")
                         linkFile.setExecutable(true, false)
                     }
@@ -262,7 +263,7 @@ class LinuxRuntimeManager(private val context: Context) {
                 appendLog("[Bundle Error] Required OmniRoute/OpenCode package files missing after extraction.")
                 return false
             }
-            appendLog("[Bundle] Pre-bundled OmniRoute $STABLE_OMNIROUTE_VERSION & OpenCode package extracted.")
+            appendLog("[Bundle] Pre-bundled OmniRoute ${STABLE_OMNIROUTE_VERSION} & OpenCode package extracted.")
             true
         } catch (e: Exception) {
             appendLog("[Bundle Warning] ${e.message}")
@@ -346,7 +347,7 @@ class LinuxRuntimeManager(private val context: Context) {
             val verifyCmd = """
                 set -e
                 chmod -R +x /usr/lib/node_modules/.bin /usr/bin/omniroute /usr/bin/opencode 2>/dev/null || true
-                node -e "const o=require('/usr/lib/node_modules/omniroute/package.json'); if(o.version!=='$STABLE_OMNIROUTE_VERSION') process.exit(7); console.log('OmniRoute',o.version)"
+                node -e "const o=require('/usr/lib/node_modules/omniroute/package.json'); if(o.version!=='${STABLE_OMNIROUTE_VERSION}') process.exit(7); console.log('OmniRoute',o.version)"
                 omniroute --version
                 # The bundled opencode-ai npm package was packed with lifecycle scripts disabled.
                 # Run its official postinstall now so the platform launcher/binary is initialized.
@@ -372,7 +373,7 @@ class LinuxRuntimeManager(private val context: Context) {
             syncOpenCodeConfig()
             File(rootfsDir, ".stack_verified_v6").writeText("verified")
             _isUbuntuReady.value = true
-            updateStatus("SUCCESS: Ubuntu + Node.js 22 + Pre-Bundled OmniRoute $STABLE_OMNIROUTE_VERSION + OpenCode Ready!")
+            updateStatus("SUCCESS: Ubuntu + Node.js 22 + Pre-Bundled OmniRoute ${STABLE_OMNIROUTE_VERSION} + OpenCode Ready!")
             return@withContext true
         } catch (e: Exception) {
             updateStatus("Setup Exception: ${e.message ?: "Unknown error"}")
