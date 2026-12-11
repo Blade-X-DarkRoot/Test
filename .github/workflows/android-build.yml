@@ -26,7 +26,13 @@ jobs:
           npm install --prefix "$BUNDLE" omniroute@3.8.54 opencode-ai@1.19.6 --no-audit --no-fund --legacy-peer-deps
           test -f "$BUNDLE/node_modules/opencode-linux-arm64/package.json"
           "$BUNDLE/node_modules/.bin/opencode" --version
+          # The OpenCode binary now exists twice; keep only one copy
+          rm -rf "$BUNDLE/node_modules/opencode-linux-arm64"
+          # Source maps and type files are not needed to run
+          find "$BUNDLE/node_modules" -type f \( -name '*.map' -o -name '*.d.ts' \) -delete
+          "$BUNDLE/node_modules/.bin/opencode" --version
           "$BUNDLE/node_modules/.bin/omniroute" --version
+          du -sh "$BUNDLE/node_modules"
           # --hard-dereference: the app's extractor cannot read hard links
           tar --hard-dereference -czf /tmp/ai_node_bundle.tar.gz -C "$BUNDLE" node_modules
           split -b 45M -d -a 2 /tmp/ai_node_bundle.tar.gz /tmp/parts/ai_node_bundle.tar.gz.part
