@@ -59,7 +59,7 @@ class LinuxRuntimeManager(private val context: Context) {
         .followSslRedirects(true)
         .build()
 
-    private val _terminalLogs = MutableStateFlow("OmniCode AI Runtime Engine (Android ${Build.VERSION.RELEASE} Ready).\n")
+    private val _terminalLogs = MutableStateFlow("OmniCode AI Runtime Engine (Android \${Build.VERSION.RELEASE} Ready).\n")
     val terminalLogs: StateFlow<String> = _terminalLogs
 
     private val _installProgress = MutableStateFlow("")
@@ -89,21 +89,21 @@ class LinuxRuntimeManager(private val context: Context) {
             _isUbuntuReady.value = File(rootfsDir, ".stack_verified_v6").exists() &&
                 File(rootfsDir, "usr/lib/node_modules/omniroute/package.json").exists() &&
                 File(rootfsDir, "usr/lib/node_modules/opencode-ai/package.json").exists()
-            appendLog("[Native PRoot] Path: ${prootBinary.absolutePath} (Exists: ${prootBinary.exists()}, Read: ${prootBinary.canRead()}, Exec: ${prootBinary.canExecute()}, Size: ${prootBinary.length()})")
-            appendLog("[Android Linker] /system/bin/linker64 exists=${File("/system/bin/linker64").exists()} executable=${File("/system/bin/linker64").canExecute()}")
+            appendLog("[Native PRoot] Path: \${prootBinary.absolutePath} (Exists: \${prootBinary.exists()}, Read: \${prootBinary.canRead()}, Exec: \${prootBinary.canExecute()}, Size: \${prootBinary.length()})")
+            appendLog("[Android Linker] /system/bin/linker64 exists=\${File("/system/bin/linker64").exists()} executable=\${File("/system/bin/linker64").canExecute()}")
             val guestShells = listOf("bin/sh", "usr/bin/sh", "bin/dash", "usr/bin/dash", "bin/bash", "usr/bin/bash")
                 .map { File(rootfsDir, it) }
             guestShells.forEach { shell ->
-                appendLog("[RootFS Shell] ${shell.relativeTo(rootfsDir)} exists=${shell.exists()} size=${shell.length()} readable=${shell.canRead()} executable=${shell.canExecute()} canonical=${runCatching { shell.canonicalPath }.getOrDefault("unknown")}")
+                appendLog("[RootFS Shell] \${shell.relativeTo(rootfsDir)} exists=\${shell.exists()} size=\${shell.length()} readable=\${shell.canRead()} executable=\${shell.canExecute()} canonical=\${runCatching { shell.canonicalPath }.getOrDefault("unknown")}")
             }
             val bashInterp = File(rootfsDir, "lib/ld-linux-aarch64.so.1")
-            appendLog("[RootFS ELF Interpreter] exists=${bashInterp.exists()} canonical=${runCatching { bashInterp.canonicalPath }.getOrDefault("unknown")}")
-            appendLog("[PRoot Loader Bind] host=${prootLoader.absolutePath} guest=/opt/omnicode/native/libproot-loader.so")
-            appendLog("[Native Loader] Path: ${prootLoader.absolutePath} (Exists: ${prootLoader.exists()}, Exec: ${prootLoader.canExecute()})")
-            appendLog("[Native talloc.so] Path: ${libTalloc.absolutePath} (Exists: ${libTalloc.exists()})")
-            appendLog("[Android SDK] API ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
+            appendLog("[RootFS ELF Interpreter] exists=\${bashInterp.exists()} canonical=\${runCatching { bashInterp.canonicalPath }.getOrDefault("unknown")}")
+            appendLog("[PRoot Loader Bind] host=\${prootLoader.absolutePath} guest=/opt/omnicode/native/libproot-loader.so")
+            appendLog("[Native Loader] Path: \${prootLoader.absolutePath} (Exists: \${prootLoader.exists()}, Exec: \${prootLoader.canExecute()})")
+            appendLog("[Native talloc.so] Path: \${libTalloc.absolutePath} (Exists: \${libTalloc.exists()})")
+            appendLog("[Android SDK] API \${Build.VERSION.SDK_INT} (\${Build.VERSION.RELEASE})")
         } catch (e: Exception) {
-            appendLog("[Init Error] ${e.message}")
+            appendLog("[Init Error] \${e.message}")
         }
     }
 
@@ -156,7 +156,7 @@ class LinuxRuntimeManager(private val context: Context) {
         val required = listOf("libproot.so", "libproot-loader.so", "libtalloc.so", "libandroid-shmem.so")
         required.forEach { name ->
             val file = File(nativeLibDir, name)
-            appendLog("[Native APK Library] " + name + " exists=" + file.exists() + " readable=" + file.canRead() + " executable=" + file.canExecute() + " size=" + file.length() + " path=" + file.absolutePath)
+            appendLog("[Native APK Library] " + name + " exists=\${file.exists()} readable=\${file.canRead()} executable=\${file.canExecute()} size=\${file.length()} path=\${file.absolutePath}")
             if (!file.exists() || !file.canRead()) appendLog("[Native APK Library Error] Missing packaged library: " + name)
         }
     }
@@ -187,7 +187,7 @@ class LinuxRuntimeManager(private val context: Context) {
                 }
             }
         } catch (e: Exception) {
-            appendLog("[Native Link Error] ${e.message}")
+            appendLog("[Native Link Error] \${e.message}")
         }
     }
 
@@ -211,14 +211,14 @@ class LinuxRuntimeManager(private val context: Context) {
                 appendLog("[Bundle Error] APK is missing its bundled OmniRoute/OpenCode archive parts. Rebuild the APK with the AI bundle workflow.")
                 return false
             }
-            updateStatus("Reassembling and extracting bundled OmniRoute ${STABLE_OMNIROUTE_VERSION} + OpenCode...")
+            updateStatus("Reassembling and extracting bundled OmniRoute \${STABLE_OMNIROUTE_VERSION} + OpenCode...")
             val tempBundle = File(tmpDir, BUNDLED_NODE_ASSET)
             FileOutputStream(tempBundle).use { output ->
                 if (bundleParts.isNotEmpty()) {
                     for (partName in bundleParts) {
                         context.assets.open(partName).use { input -> input.copyTo(output) }
                     }
-                    appendLog("[Bundle] Reassembled ${bundleParts.size} archive chunks.")
+                    appendLog("[Bundle] Reassembled \${bundleParts.size} archive chunks.")
                 } else {
                     context.assets.open(BUNDLED_NODE_ASSET).use { input -> input.copyTo(output) }
                 }
@@ -230,6 +230,10 @@ class LinuxRuntimeManager(private val context: Context) {
 
             val usrLibDir = File(rootfsDir, "usr/lib")
             usrLibDir.mkdirs()
+            // Remove old copies so stale files do not pile up after an app update.
+            listOf("omniroute", "opencode-ai", "opencode-linux-arm64").forEach {
+                File(usrLibDir, "node_modules/\$it").deleteRecursively()
+            }
             extractTarGz(tempBundle, usrLibDir)
             if (tempBundle.exists()) tempBundle.delete()
 
@@ -247,10 +251,9 @@ class LinuxRuntimeManager(private val context: Context) {
                     if (linkFile.exists()) linkFile.delete()
                     val p = Runtime.getRuntime().exec(arrayOf("ln", "-sf", relTarget, linkFile.absolutePath))
                     if (p.waitFor() != 0 || !linkFile.exists()) {
-                        val executablePath = "/usr/lib/${relTarget.removePrefix("../lib/")}"
-                        val launcher = if (binName == "opencode") "exec \"$executablePath\" \"\$@\""
-                        else "exec node \"$executablePath\" \"\$@\""
-                        linkFile.writeText("#!/usr/bin/env bash\n$launcher\n")
+                        val executablePath = "/usr/lib/\${relTarget.removePrefix("../lib/")}"
+                        val launcher = if (binName == "opencode") "exec \\"\$executablePath\\" \\"\$@\\"" else "exec node \\"\$executablePath\\" \\"\$@\\"" 
+                        linkFile.writeText("#!/usr/bin/env bash\n\$launcher\n")
                         linkFile.setExecutable(true, false)
                     }
                 }
@@ -263,10 +266,10 @@ class LinuxRuntimeManager(private val context: Context) {
                 appendLog("[Bundle Error] Required OmniRoute/OpenCode package files missing after extraction.")
                 return false
             }
-            appendLog("[Bundle] Pre-bundled OmniRoute ${STABLE_OMNIROUTE_VERSION} & OpenCode package extracted.")
+            appendLog("[Bundle] Pre-bundled OmniRoute \${STABLE_OMNIROUTE_VERSION} & OpenCode package extracted.")
             true
         } catch (e: Exception) {
-            appendLog("[Bundle Warning] ${e.message}")
+            appendLog("[Bundle Warning] \${e.message}")
             false
         }
     }
@@ -280,6 +283,19 @@ class LinuxRuntimeManager(private val context: Context) {
                 return@withContext false
             }
             prepareNativeLibraryLinks()
+
+            // Skip setup if this exact APK install has already been set up and verified.
+            val stackMarker = File(rootfsDir, ".stack_verified_v6")
+            val installId = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+            if (stackMarker.exists() && stackMarker.readText() == installId &&
+                File(rootfsDir, "usr/lib/node_modules/omniroute/bin/omniroute.mjs").exists() &&
+                File(rootfsDir, "usr/lib/node_modules/opencode-ai/bin/opencode.exe").exists()
+            ) {
+                _isUbuntuReady.value = true
+                updateStatus("Runtime already installed. Starting...")
+                return@withContext true
+            }
+            stackMarker.delete()
 
             val rootfsMarker = File(rootfsDir, ".rootfs_ok_v4")
             if (!rootfsMarker.exists()) {
@@ -314,7 +330,7 @@ class LinuxRuntimeManager(private val context: Context) {
             updateStatus("Verifying PRoot inside Ubuntu RootFS...")
             val probe = executeInUbuntu("uname -a && echo PROOT_ALIVE", forceRootfs = true)
             if (!probe.isSuccess || !probe.output.contains("PROOT_ALIVE")) {
-                updateStatus("PRoot verification failed (Exit ${probe.exitCode}).")
+                updateStatus("PRoot verification failed (Exit \${probe.exitCode}).")
                 return@withContext false
             }
 
@@ -323,18 +339,19 @@ class LinuxRuntimeManager(private val context: Context) {
                 set -e
                 export DEBIAN_FRONTEND=noninteractive
                 apt-get -o Acquire::ForceIPv4=true update -y
-                apt-get -o Acquire::ForceIPv4=true install -y --no-install-recommends curl git ca-certificates python3
+                apt-get -o Acquire::ForceIPv4=true install -y --no-install-recommends curl git ca-certificates
                 if ! command -v node >/dev/null 2>&1 || ! node -v | grep -q "^v22"; then
                     curl -4 -fsSL https://deb.nodesource.com/setup_22.x | bash -
                     apt-get -o Acquire::ForceIPv4=true install -y --no-install-recommends nodejs
                 fi
+                apt-get clean
                 node -v
                 npm -v
             """.trimIndent()
 
             val nodeRes = executeInUbuntu(nodeSetupScript, forceRootfs = true)
             if (!nodeRes.isSuccess) {
-                updateStatus("Node.js setup failed (Exit Code: ${nodeRes.exitCode}).")
+                updateStatus("Node.js setup failed (Exit Code: \${nodeRes.exitCode}).")
                 return@withContext false
             }
 
@@ -347,37 +364,26 @@ class LinuxRuntimeManager(private val context: Context) {
             val verifyCmd = """
                 set -e
                 chmod -R +x /usr/lib/node_modules/.bin /usr/bin/omniroute /usr/bin/opencode 2>/dev/null || true
-                node -e "const o=require('/usr/lib/node_modules/omniroute/package.json'); if(o.version!=='${STABLE_OMNIROUTE_VERSION}') process.exit(7); console.log('OmniRoute',o.version)"
+                node -e "const o=require('/usr/lib/node_modules/omniroute/package.json'); if(o.version!=='\${STABLE_OMNIROUTE_VERSION}') process.exit(7); console.log('OmniRoute',o.version)"
                 omniroute --version
-                # The bundled opencode-ai npm package was packed with lifecycle scripts disabled.
-                # Run its official postinstall now so the platform launcher/binary is initialized.
-                if [ -f /usr/lib/node_modules/opencode-ai/postinstall.mjs ]; then
-                    echo "[OpenCode Setup] Running bundled official postinstall.mjs..."
-                    cd /usr/lib/node_modules/opencode-ai
-                    node postinstall.mjs
-                    cd /
-                else
-                    echo "[OpenCode Setup Error] postinstall.mjs is missing from the bundled package."
-                    exit 12
-                fi
                 opencode --version
                 echo "VERIFIED_OK"
             """.trimIndent()
 
             val result = executeInUbuntu(verifyCmd, forceRootfs = true)
             if (!result.isSuccess || !result.output.contains("VERIFIED_OK")) {
-                updateStatus("Verification FAILED (Exit Code: ${result.exitCode}). Check Runtime Logs!")
+                updateStatus("Verification FAILED (Exit Code: \${result.exitCode}). Check Runtime Logs!")
                 return@withContext false
             }
 
             syncOpenCodeConfig()
-            File(rootfsDir, ".stack_verified_v6").writeText("verified")
+            stackMarker.writeText(installId)
             _isUbuntuReady.value = true
-            updateStatus("SUCCESS: Ubuntu + Node.js 22 + Pre-Bundled OmniRoute ${STABLE_OMNIROUTE_VERSION} + OpenCode Ready!")
+            updateStatus("SUCCESS: Ubuntu + Node.js 22 + Pre-Bundled OmniRoute \${STABLE_OMNIROUTE_VERSION} + OpenCode Ready!")
             return@withContext true
         } catch (e: Exception) {
-            updateStatus("Setup Exception: ${e.message ?: "Unknown error"}")
-            appendLog("[Exception] ${e.stackTraceToString()}")
+            updateStatus("Setup Exception: \${e.message ?: "Unknown error"}")
+            appendLog("[Exception] \${e.stackTraceToString()}")
             return@withContext false
         } finally {
             isInstalling = false
@@ -391,7 +397,7 @@ class LinuxRuntimeManager(private val context: Context) {
         requiredDirs.forEach { rel ->
             val dir = File(rootfsDir, rel)
             if (!dir.exists()) {
-                appendLog("[RootFS Extract Warning] Required directory missing: /$rel")
+                appendLog("[RootFS Extract Warning] Required directory missing: /\$rel")
             } else if (dir.isDirectory) {
                 dir.setReadable(true, false)
                 dir.setExecutable(true, false)
@@ -409,7 +415,7 @@ class LinuxRuntimeManager(private val context: Context) {
             val shellFile = File(rootfsDir, foundShell)
             shellFile.setReadable(true, false)
             shellFile.setExecutable(true, false)
-            appendLog("[RootFS Extract] Shell candidate selected: /$foundShell (${shellFile.length()} bytes)")
+            appendLog("[RootFS Extract] Shell candidate selected: /\$foundShell (\${shellFile.length()} bytes)")
         }
     }
 
@@ -428,7 +434,7 @@ class LinuxRuntimeManager(private val context: Context) {
 
             val configJson = JSONObject().apply {
                 put("\$schema", "https://opencode.ai/config.json")
-                put("model", "omniroute/$model")
+                put("model", "omniroute/\$model")
                 put("provider", JSONObject().apply {
                     put("omniroute", JSONObject().apply {
                         put("npm", "@ai-sdk/openai-compatible")
@@ -447,9 +453,9 @@ class LinuxRuntimeManager(private val context: Context) {
             val openCodeConfigDir = File(rootfsDir, "root/.config/opencode")
             openCodeConfigDir.mkdirs()
             File(openCodeConfigDir, "opencode.json").writeText(configJson.toString(2))
-            appendLog("[OpenCode Config] Synced -> Provider: $baseUrl | Model: $model")
+            appendLog("[OpenCode Config] Synced -> Provider: \${baseUrl} | Model: \${model}")
         } catch (e: Exception) {
-            appendLog("[OpenCode Config Error] ${e.message}")
+            appendLog("[OpenCode Config Error] \${e.message}")
         }
     }
 
@@ -475,7 +481,7 @@ class LinuxRuntimeManager(private val context: Context) {
                 omniRouteProcess = pb.start()
                 streamOutput(omniRouteProcess!!, "[OmniRoute]")
             } catch (e: Exception) {
-                appendLog("[OmniRoute Error] ${e.message}")
+                appendLog("[OmniRoute Error] \${e.message}")
                 _isOmniRouteRunning.value = false
             }
         }
@@ -527,7 +533,7 @@ class LinuxRuntimeManager(private val context: Context) {
                 openCodeProcess = pb.start()
                 streamOutput(openCodeProcess!!, "[OpenCode]")
             } catch (e: Exception) {
-                appendLog("[OpenCode Error] ${e.message}")
+                appendLog("[OpenCode Error] \${e.message}")
                 _isOpenCodeRunning.value = false
             }
         }
@@ -577,7 +583,7 @@ class LinuxRuntimeManager(private val context: Context) {
             return@withContext CommandResult(0, "")
         }
 
-        appendLog("\nroot@omnicode:/workspace# $trimmed")
+        appendLog("\nroot@omnicode:/workspace# \$trimmed")
         return@withContext try {
             val rootfsExists = File(rootfsDir, "bin/bash").exists() || File(rootfsDir, "bin/sh").exists()
             if (!prootBinary.exists()) {
@@ -595,7 +601,7 @@ class LinuxRuntimeManager(private val context: Context) {
 
             writeAptAndDnsConfig()
 
-            val wrappedCommand = "mkdir -p /root /workspace /tmp && cd /workspace && $trimmed"
+            val wrappedCommand = "mkdir -p /root /workspace /tmp && cd /workspace && \$trimmed"
             val cmd = buildProotCommand(wrappedCommand)
             val pb = ProcessBuilder(cmd)
             setupProotEnv(pb, extraEnv)
@@ -620,11 +626,11 @@ class LinuxRuntimeManager(private val context: Context) {
             if (code == 0 && output.isEmpty()) {
                 appendLog("[OK]")
             } else if (code != 0) {
-                appendLog("[Exit Code: $code]")
+                appendLog("[Exit Code: \$code]")
             }
             CommandResult(code, output.toString())
         } catch (e: Exception) {
-            val err = "Exec Exception: ${e.message}"
+            val err = "Exec Exception: \${e.message}"
             appendLog(err)
             CommandResult(-1, err)
         }
@@ -650,7 +656,7 @@ class LinuxRuntimeManager(private val context: Context) {
         } else {
             listOf(prootBinary.absolutePath)
         }
-        appendLog("[PRoot Launch] Using ${launchPrefix.first()} for ${prootBinary.name}")
+        appendLog("[PRoot Launch] Using \${launchPrefix.first()} for \${prootBinary.name}")
         return launchPrefix + listOf(
             "--kill-on-exit",
             "--link2symlink",
@@ -660,7 +666,7 @@ class LinuxRuntimeManager(private val context: Context) {
             "-b", "/dev",
             "-b", "/proc",
             "-b", "/sys",
-            "-b", "${workspaceDir.absolutePath}:/workspace",
+            "-b", "\${workspaceDir.absolutePath}:/workspace",
             // PRoot resolves -l from inside the guest root. Bind host app-private native
             // assets into the guest and pass the guest-visible loader path, not host path.
             shellPath, "-c", shellCommand
@@ -670,7 +676,7 @@ class LinuxRuntimeManager(private val context: Context) {
     private fun setupProotEnv(pb: ProcessBuilder, extraEnv: Map<String, String> = emptyMap()) {
         val env = pb.environment()
         env.remove("LD_PRELOAD")
-        env["LD_LIBRARY_PATH"] = "${nativeShimDir.absolutePath}:${nativeLibDir.absolutePath}"
+        env["LD_LIBRARY_PATH"] = "\${nativeShimDir.absolutePath}:\${nativeLibDir.absolutePath}"
         env["PROOT_LOADER"] = prootLoader.absolutePath
         if (prootLoader32.exists()) {
             env["PROOT_LOADER_32"] = prootLoader32.absolutePath
@@ -692,9 +698,9 @@ class LinuxRuntimeManager(private val context: Context) {
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} downloading $url")
+                throw IOException("HTTP \${response.code} downloading \$url")
             }
-            val body = response.body ?: throw IOException("Empty response body from $url")
+            val body = response.body ?: throw IOException("Empty response body from \$url")
             dest.parentFile?.mkdirs()
             body.byteStream().use { input ->
                 FileOutputStream(dest).use { output ->
@@ -719,7 +725,7 @@ class LinuxRuntimeManager(private val context: Context) {
                             if (cleanName.isNotEmpty()) {
                                 val outFile = File(destDir, cleanName)
                                 if (!outFile.canonicalPath.startsWith(canonicalDest) && outFile.canonicalPath != destDir.canonicalPath) {
-                                    throw SecurityException("Blocked Zip-Slip entry: ${entry.name}")
+                                    throw SecurityException("Blocked Zip-Slip entry: \${entry.name}")
                                 }
                                 if (entry.isDirectory) {
                                     outFile.mkdirs()
@@ -737,7 +743,7 @@ class LinuxRuntimeManager(private val context: Context) {
                                         while (remaining > 0L) {
                                             val read = tais.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                                             if (read < 0) {
-                                                throw EOFException("Truncated TAR entry: $cleanName; expected $expectedSize bytes, remaining $remaining")
+                                                throw EOFException("Truncated TAR entry: \$cleanName; expected \$expectedSize bytes, remaining \$remaining")
                                             }
                                             fos.write(buffer, 0, read)
                                             remaining -= read.toLong()
@@ -795,11 +801,11 @@ class LinuxRuntimeManager(private val context: Context) {
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
                     val cleanLine = (line ?: "").replace(Regex("\u001B\\[[;\\d]*[ -/]*[@-~]"), "")
-                    appendLog("$prefix $cleanLine")
+                    appendLog("\$prefix \$cleanLine")
                 }
             }
         } catch (e: Exception) {
-            appendLog("$prefix [Stream Ended] ${e.message}")
+            appendLog("\$prefix [Stream Ended] \${e.message}")
         }
     }
 
@@ -813,7 +819,7 @@ class LinuxRuntimeManager(private val context: Context) {
 
     private fun updateStatus(msg: String) {
         _installProgress.value = msg
-        appendLog("[Status] $msg")
+        appendLog("[Status] \$msg")
     }
 
     fun appendServiceLog(msg: String) = appendLog(msg)
@@ -830,7 +836,7 @@ class LinuxRuntimeManager(private val context: Context) {
             clipboard?.setPrimaryClip(clip)
             true
         } catch (e: Exception) {
-            appendLog("[Clipboard Error] ${e.message}")
+            appendLog("[Clipboard Error] \${e.message}")
             false
         }
     }
