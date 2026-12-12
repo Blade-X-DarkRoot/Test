@@ -2,6 +2,15 @@ package com.omnicode.ai.ui.screens
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
@@ -47,13 +56,55 @@ fun AiProvidersScreen(runtime: LinuxRuntimeManager) {
                     Text("Start OmniRoute Server (:20128)")
                 }
             }
+            Button(onClick = {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:20128/dashboard"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }) {
+                Text("Open in Browser")
+            }
             AndroidView(
                 factory = { ctx ->
+                    WebView.setWebContentsDebuggingEnabled(true)
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
-                        webViewClient = WebViewClient()
-                        loadUrl("http://127.0.0.1:20128")
+                        settings.databaseEnabled = true
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        // Look like normal mobile Chrome instead of an embedded WebView.
+                        settings.userAgentString = settings.userAgentString
+                            .replace("; wv", "")
+                            .replace(" Version/4.0", "")
+                        runtime.appendServiceLog("[Dashboard] WebView: ${WebView.getCurrentWebViewPackage()?.versionName}")
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        // Show JavaScript and network errors in the app's Terminal logs.
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onConsoleMessage(m: ConsoleMessage?): Boolean {
+                                if (m != null && m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                    runtime.appendServiceLog("[Dashboard JS] ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                                }
+                                return true
+                            }
+                        }
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                CookieManager.getInstance().flush()
+                                runtime.appendServiceLog("[Dashboard] Loaded: $url")
+                            }
+                            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                                runtime.appendServiceLog("[Dashboard] WebView crashed (crash=${detail?.didCrash()})")
+                                return true
+                            }
+                            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                runtime.appendServiceLog("[Dashboard Load Error] ${request?.url} -> ${error?.description}")
+                            }
+                            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                                runtime.appendServiceLog("[Dashboard HTTP ${errorResponse?.statusCode}] ${request?.url}")
+                            }
+                        }
+                        loadUrl("http://localhost:20128/dashboard")
                     }
                 },
                 modifier = Modifier.fillMaxSize()
